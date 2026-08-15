@@ -753,18 +753,34 @@ rootfs_install_sstate_prepare() {
     # tar --one-file-system will cross bind-mounts to the same filesystem,
     # so we use some mount magic to prevent that
     mkdir -p ${WORKDIR}/mnt/rootfs
-    trap 'rmdir ${WORKDIR}/mnt/rootfs ${WORKDIR}/mnt' EXIT
+    # Release the bind-mount and drop any partial tar on ANY exit. Together with
+    # the atomic tmp+rename below, an interrupted (SIGTERM/cancel) or failed
+    # (e.g. ENOSPC) tar can never leave a truncated rootfs.tar under the final
+    # name to be sealed into the sstate package and poison the shared cache.
+    # RUN_PRIVILEGED_CMD is used directly (not the run_privileged function): BitBake's
+    # shell parser does not see function calls inside a trap string.
+    trap '${RUN_PRIVILEGED_CMD} umount -q ${WORKDIR}/mnt/rootfs 2>/dev/null || true; \
+          ${RUN_PRIVILEGED_CMD} rm -f rootfs.tar.tmp 2>/dev/null || true; \
+          rmdir ${WORKDIR}/mnt/rootfs ${WORKDIR}/mnt 2>/dev/null || true' EXIT
 
+    # Write to a temp file, then atomically rename into place only after tar
+    # fully succeeds (same-directory mv == rename(2)). The heredoc runs in its
+    # own shell, which does not inherit the task's set -e: without the set -e
+    # below a failed tar is masked by the trailing umount and the partial tar
+    # would be renamed into place. With it, a non-zero tar aborts the heredoc,
+    # the task fails before the rename, and no partial is sealed.
     run_privileged_heredoc <<'EOF'
+        set -e
         mount -o bind,private '${ROOTFSDIR}' '${WORKDIR}/mnt/rootfs' -o ro
         lopts="--one-file-system --sort=name"
-        tar -C ${WORKDIR}/mnt/rootfs -cpf rootfs.tar $lopts ${SSTATE_TAR_ATTR_FLAGS} .
+        tar -C ${WORKDIR}/mnt/rootfs -cpf rootfs.tar.tmp $lopts ${SSTATE_TAR_ATTR_FLAGS} .
         umount -q ${WORKDIR}/mnt/rootfs
 EOF
     if [ -f ${WORKDIR}/${ROOTFS_APT_STATE} ]; then
         cp ${WORKDIR}/${ROOTFS_APT_STATE} .
     fi
-    ${@ 'sudo chown $(id -u):$(id -g) rootfs.tar' if d.getVar('ISAR_CHROOT_MODE') == 'schroot' else '' }
+    ${@ 'sudo chown $(id -u):$(id -g) rootfs.tar.tmp' if d.getVar('ISAR_CHROOT_MODE') == 'schroot' else '' }
+    mv rootfs.tar.tmp rootfs.tar
 }
 rootfs_install_sstate_prepare[lockfiles] = "${REPO_ISAR_DIR}/isar.lock"
 
