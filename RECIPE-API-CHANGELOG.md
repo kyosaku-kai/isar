@@ -1228,3 +1228,12 @@ kept for legal reasons).
 
 Changes in next
 ---------------
+
+### imagetypes_ddi: reproducible UUIDs via DDI_SEED
+
+DDI images are now built with `systemd-repart --seed=${DDI_SEED}`. Without a
+seed, systemd-repart randomizes the partition table, partition and filesystem
+UUIDs and the verity salt, so two builds of the same content gave different
+images. `DDI_SEED` defaults to a UUID derived from `DDI_OUTPUT_IMAGE`. Set it to
+`random` to keep the previous randomized behavior, or to an empty value to omit
+the option.
