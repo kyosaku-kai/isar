@@ -1229,6 +1229,22 @@ kept for legal reasons).
 Changes in next
 ---------------
 
+### rootfs: new hook ROOTFS_INSTALL_COMMAND_BEFORE_DOWNLOAD
+
+`ROOTFS_INSTALL_COMMAND_BEFORE_DOWNLOAD` names steps that run in
+`do_rootfs_install` right after `rootfs_install_resolvconf` and before the
+package cache import and `rootfs_install_pkgs_download`. At this point the
+rootfs can resolve host names, but no package was downloaded yet.
+
+`rootfs_install_pkgs_update` refreshes only the isar-apt index. The index of
+any other apt source comes from the bootstrap and can be older than the
+packages that the image requests. A layer that installs packages from such a
+source can refresh its index or write short-lived apt credentials here. The
+packages then go through the normal download, cache export and install steps,
+so they are also in the package cache and in the SBOM apt state.
+
+The default is empty, so the task order does not change.
+
 ### imagetypes_ddi: reproducible UUIDs via DDI_SEED
 
 DDI images are now built with `systemd-repart --seed=${DDI_SEED}`. Without a

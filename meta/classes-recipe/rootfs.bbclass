@@ -390,6 +390,13 @@ rootfs_install_resolvconf() {
     fi
 }
 
+# Hook for steps that must run once the rootfs can resolve names but before
+# any package is downloaded, e.g. refreshing the index of an additional apt
+# source or writing short-lived apt credentials. rootfs_install_pkgs_update
+# refreshes only the isar-apt index.
+ROOTFS_INSTALL_COMMAND_BEFORE_DOWNLOAD ??= ""
+ROOTFS_INSTALL_COMMAND += "${ROOTFS_INSTALL_COMMAND_BEFORE_DOWNLOAD}"
+
 ROOTFS_INSTALL_COMMAND += "rootfs_import_package_cache"
 rootfs_import_package_cache[weight] = "5"
 rootfs_import_package_cache() {
