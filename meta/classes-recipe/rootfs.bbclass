@@ -698,13 +698,16 @@ EOSUDO
 
 ROOTFS_POSTPROCESS_COMMAND += "${@bb.utils.contains('ROOTFS_FEATURES', 'populate-systemd-preset', 'image_postprocess_populate_systemd_preset', '', d)}"
 image_postprocess_populate_systemd_preset() {
-    run_in_chroot '${ROOTFSDIR}' /bin/sh <<'EOSH'
-        SYSTEMD_INSTALLED=$(dpkg-query --showformat='${db:Status-Status}' --show systemd 2>/dev/null)
+    # Pass the script as an argument, not on stdin: run_in_chroot feeds its
+    # own heredoc to the privileged shell, so a script on its stdin is never
+    # read and preset-all silently does not run.
+    run_in_chroot '${ROOTFSDIR}' /bin/sh -c '
+        SYSTEMD_INSTALLED=$(dpkg-query --showformat="\${db:Status-Status}" --show systemd 2>/dev/null)
 
-        if [ "${SYSTEMD_INSTALLED}" = "installed" ]; then
+        if [ "$SYSTEMD_INSTALLED" = "installed" ]; then
             systemctl preset-all --preset-mode="enable-only"
         fi
-EOSH
+    '
 }
 
 # Set same time-stamps to the newly generated file/folders in the rootfs image for the purpose of reproducible builds.
