@@ -121,4 +121,16 @@ class S3(FetchMethod):
         if not output:
             raise FetchError("The aws ls command for s3://%s%s gave empty output" % (ud.host, ud.path))
 
-        return True
+        # "aws s3 ls" is also a PREFIX match: it lists every key that starts
+        # with the basename ("foo.lock", "foo.siginfo", "foo.XXXXXXXX"), so
+        # non-empty output does not prove that "foo" itself exists. A false
+        # hit makes the setscene fetch fail later. Accept only a line whose
+        # name column is exactly the basename. Line format:
+        #   "2026-05-08 18:56:36       1234 foo"  ("PRE dir/" lines skipped)
+        basename = os.path.basename(ud.path)
+        for line in output.splitlines():
+            fields = line.split(None, 3)
+            if len(fields) == 4 and fields[3] == basename:
+                return True
+
+        raise FetchError("The aws ls command for s3://%s%s listed only other keys with the same prefix, not the exact key" % (ud.host, ud.path))
